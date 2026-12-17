@@ -15,10 +15,10 @@ jobs:
     runs-on: ubuntu-24.04
 
     steps:
-      - name: Checkout Project
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Java 17
+      - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -27,25 +27,44 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4
 
+      - name: Extract ZIP if needed
+        shell: bash
+        run: |
+          mkdir -p /tmp/tashyeek
+          find . -type f -iname '*.zip' -print0 |
+          while IFS= read -r -d '' file; do
+            unzip -oq "$file" -d /tmp/tashyeek
+          done
+
+          cp -a /tmp/tashyeek/. . 2>/dev/null || true
+
       - name: Locate Android Project
         shell: bash
         run: |
-          GRADLEW=$(find . -type f -name gradlew -print -quit)
+          PROJECT_FILE=$(find . -type f \
+            \( -path '*/app/build.gradle' \
+            -o -path '*/app/build.gradle.kts' \) \
+            -print -quit)
 
-          if [ -z "$GRADLEW" ]; then
-            echo "ERROR: gradlew not found"
+          if [ -z "$PROJECT_FILE" ]; then
+            echo "Android app build.gradle not found"
+            find . -maxdepth 4 -type f
             exit 1
           fi
 
-          PROJECT_DIR=$(dirname "$GRADLEW")
+          PROJECT_DIR=$(dirname "$(dirname "$PROJECT_FILE")")
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Found project: $PROJECT_DIR"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
 
       - name: Build APK
-        shell: bash
         run: |
           cd "$PROJECT_DIR"
-          chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          gradle assembleDebug --no-daemon
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
